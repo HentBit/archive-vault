@@ -1,7 +1,8 @@
-import {createContext, ReactNode, useContext, useReducer} from "react";
-import { User } from "firebase/auth";
+import { createContext, ReactNode, useContext, useReducer, useEffect, useState } from "react";
+import { User, onAuthStateChanged } from "firebase/auth";
+import { auth } from "../../firebase/config"; 
 
-type AuthActions = { type: 'SIGN_IN', payload: { user: User } } | {type: 'SIGN_OUT'}
+type AuthActions = { type: 'SIGN_IN', payload: { user: User } } | { type: 'SIGN_OUT' }
 
 type AuthState = {
   state: 'SIGNED_IN'
@@ -19,11 +20,12 @@ const AuthReducer = (state: AuthState, action: AuthActions): AuthState => {
         state: 'SIGNED_IN',
         currentUser: action.payload.user,
       };
-      break
     case "SIGN_OUT":
       return {
         state: 'SIGNED_OUT',
-      }
+      };
+    default:
+      return state;
   }
 }
 
@@ -32,15 +34,38 @@ type AuthContextProps = {
   dispatch: (value: AuthActions) => void
 }
 
-export const AuthContext = createContext<AuthContextProps>({ state: { state: 'UNKNOWN' }, dispatch: (val) => {
-  } });
+export const AuthContext = createContext<AuthContextProps>({ 
+  state: { state: 'UNKNOWN' }, 
+  dispatch: () => {} 
+});
 
 const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [state, dispatch] = useReducer(AuthReducer, { state: 'UNKNOWN' })
+  const [state, dispatch] = useReducer(AuthReducer, { state: 'UNKNOWN' });
+  const [loading, setLoading] = useState(true); 
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        dispatch({ type: "SIGN_IN", payload: { user: firebaseUser } });
+      } else {
+        dispatch({ type: "SIGN_OUT" });
+      }
+      setLoading(false); // Перевірка завершена
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   return (
     <AuthContext.Provider value={{ state, dispatch }}>
-      {children}
+      {}
+      {loading ? (
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', fontFamily: 'sans-serif' }}>
+          <h3>Завантаження конфігурації курсової...</h3>
+        </div>
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 };
@@ -53,19 +78,19 @@ const useAuthState = () => {
 };
 
 const useSignIn = () => {
-  const {dispatch} = useContext(AuthContext)
+  const { dispatch } = useContext(AuthContext)
   return {
     signIn: (user: User) => {
-      dispatch({type: "SIGN_IN", payload: {user}})
+      dispatch({ type: "SIGN_IN", payload: { user } })
     }
   }
 }
 
 const useSignOut = () => {
-  const {dispatch} = useContext(AuthContext)
+  const { dispatch } = useContext(AuthContext)
   return {
     signOut: () => {
-      dispatch({type: "SIGN_OUT"})
+      dispatch({ type: "SIGN_OUT" })
     }
   }
 }
